@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "date": "2026-12-06",
+  "collectedAt": "2026-12-06T06:31:29.339Z",
+  "collectorVersion": "0.3.2",
+  "restaurants": [
+    {
+      "id": "lut-buffet",
+      "status": {
+        "kind": "no_menu",
+        "reason": "public_holiday",
+        "holidayName": "Independence Day"
+      }
+    },
+    {
+      "id": "bistro-skinnarila",
+      "status": {
+        "kind": "no_menu",
+        "reason": "public_holiday",
+        "holidayName": "Independence Day"
+      }
+    },
+    {
+      "id": "yolo",
+      "status": {
+        "kind": "no_menu",
+        "reason": "public_holiday",
+        "holidayName": "Independence Day"
+      }
+    }
+  ]
+}
