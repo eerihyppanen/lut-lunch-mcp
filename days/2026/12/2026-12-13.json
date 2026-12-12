@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "date": "2026-12-13",
+  "collectedAt": "2026-12-12T22:38:32.171Z",
+  "collectorVersion": "0.3.2",
+  "restaurants": [
+    {
+      "id": "lut-buffet",
+      "status": {
+        "kind": "no_menu",
+        "reason": "weekend"
+      }
+    },
+    {
+      "id": "bistro-skinnarila",
+      "status": {
+        "kind": "no_menu",
+        "reason": "weekend"
+      }
+    },
+    {
+      "id": "yolo",
+      "status": {
+        "kind": "no_menu",
+        "reason": "weekend"
+      }
+    }
+  ]
+}
