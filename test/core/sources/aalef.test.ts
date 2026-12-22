@@ -37,7 +37,8 @@ const page = (headings: string[], rows: [title: string, description: string][]) 
 
 // A page that lists no days and gives no dates for a closure: nothing is known, nothing is claimed.
 const CLOSED =
-  '<html><body><div class="pricing__section pricing__section--type-menu"><div class="pricing__rows">' +
+  '<html><body><div class="pricing__section pricing__section--type-menu">' +
+  '<div class="pricing__header"><h2>Ravintola YOLO</h2></div><div class="pricing__rows">' +
   '<div class="pricing__row pricing__row--type-subtitle"><h3>Suljettu joulun ajan</h3></div>' +
   '</div></div></body></html>';
 
@@ -84,7 +85,11 @@ describe('parseAalefPage', () => {
   });
 
   it('reads a menu section without dated headings as nothing published', () => {
-    expect(parseAalefPage(CLOSED, '2026-12-23')).toEqual({ days: {}, coverage: null });
+    expect(parseAalefPage(CLOSED, '2026-12-23')).toEqual({
+      days: {},
+      coverage: null,
+      closures: [],
+    });
   });
 
   it('reports day headings it cannot read as a source error, not as closed (final review)', () => {
@@ -118,6 +123,15 @@ describe('parseClosureHeading', () => {
     ],
     ['Joulutauko 18.12. – 10.1.', '2026-12-22', YEAR_END],
     ['Joulutauko 18.12. – 10.1.', '2027-01-05', YEAR_END],
+    ['Suljettu 24.-26.12.2026', '2026-12-22', { from: '2026-12-24', through: '2026-12-26' }],
+    ['Suljettu 24.–26.12.', '2026-12-22', { from: '2026-12-24', through: '2026-12-26' }],
+    ['Suljettu/Closed 18.12-10.1, avaamme 11.1.2027', '2026-12-22', YEAR_END],
+    // Christmas 2024 had this greeting in the next heading.
+    [
+      'Suljettu 20.12-6.1.2025 Hyvää joulua ja onnellista uuttavuotta.',
+      '2024-12-23',
+      { from: '2024-12-20', through: '2025-01-06' },
+    ],
   ])('reads "%s" on %s', (text, today, expected) => {
     expect(parseClosureHeading(text, today)).toEqual(expected);
   });
@@ -127,6 +141,13 @@ describe('parseClosureHeading', () => {
     ['no dates', 'Suljettu'],
     ['opening hours', 'Lounas 10.30-16.00'],
     ['one weekday only', 'Suljettu lauantaisin 1.9-30.11.2026'],
+    ['an abbreviated weekday', 'Suljettu la 1.10-31.12.2026'],
+    ['weekends only', 'Suljettu viikonloppuisin 1.6-31.8.2026'],
+    ['weekends only, after the dates', 'Suljettu 1.6-31.8.2026 viikonloppuisin'],
+    ['evenings only', 'Iltaisin suljettu 1.12-31.12.2026'],
+    ['part of the restaurant', 'Salaattibuffet suljettu 1.12-31.12.2026'],
+    ['another restaurant', 'Ravintola Parempi suljettu 1.12-31.12.2026'],
+    ['open dates first', 'Avoinna 21.12-23.12, suljettu 24.12-10.1'],
     ['dates that do not exist', 'Suljettu: 30.2-31.2.2026'],
     ['an end before its start', 'Suljettu: 10.1.2027-18.12.2026'],
     ['a year too long', 'Suljettu: 18.12.2026-10.1.2028'],
@@ -140,7 +161,7 @@ describe('closures on the page', () => {
     expect(parseAalefPage(closedHtml, '2026-12-22')).toEqual({
       days: { '2026-12-18': [] },
       coverage: { from: '2026-12-18', through: '2026-12-18' },
-      closure: YEAR_END,
+      closures: [YEAR_END],
       closedDays: ['2026-12-18'],
     });
   });
@@ -151,7 +172,7 @@ describe('closures on the page', () => {
 
   it('finds no closure while Yolo is open', () => {
     const r = parseAalefPage(html, '2026-10-23');
-    expect(r.closure).toBeUndefined();
+    expect(r.closures).toEqual([]);
     expect(r.closedDays).toEqual([]);
   });
 
@@ -168,7 +189,7 @@ describe('closures on the page', () => {
     const r = parseAalefPage(page([], [[title, notice]]), '2026-12-18');
     expect(r.days).toEqual({ '2026-12-18': [] });
     expect(r.closedDays).toEqual(['2026-12-18']);
-    expect(r.closure).toBeUndefined(); // dates come only from the heading
+    expect(r.closures).toEqual([]); // dates come only from the heading
   });
 
   it('keeps real dishes next to a notice', () => {
@@ -186,15 +207,45 @@ describe('closures on the page', () => {
     expect(parseAalefPage(page(['SULJETTU: 19.6-11.8.2024'], []), '2024-07-16')).toEqual({
       days: {},
       coverage: null,
-      closure: { from: '2024-06-19', through: '2024-08-11' },
+      closures: [{ from: '2024-06-19', through: '2024-08-11' }],
     });
   });
 
   it("ignores another restaurant's closure (review focus)", () => {
     const parempi = section(['Ravintola Parempi', 'Suljettu: 18.12.2026-10.1.2027'], []);
     const r = parseAalefPage(page([], [['Keitto', 'Lohikeitto']]) + parempi, '2026-12-18');
-    expect(r.closure).toBeUndefined();
+    expect(r.closures).toEqual([]);
     expect(r.days['2026-12-18']).toHaveLength(1);
+  });
+
+  it("does not read another restaurant's days as Yolo's (final review)", () => {
+    const lunch = page([], [['Keitto', 'Lohikeitto']]);
+    const closedElsewhere = section(['Ravintola Parempi'], [['Lounas', 'Suljettu']]);
+    const open = parseAalefPage(lunch + closedElsewhere, '2026-12-18');
+    expect(open.days['2026-12-18']).toHaveLength(1);
+    expect(open.closedDays).toEqual([]);
+
+    // In July 2023 another restaurant came first on the page and listed its own days.
+    const closed = page([], [['Keitto', 'Suljettu']]);
+    const lunchElsewhere = section(['Ravintola Laseri'], [['Lounas', 'Lihapullat']]);
+    expect(parseAalefPage(lunchElsewhere + closed, '2026-12-18').days).toEqual({
+      '2026-12-18': [],
+    });
+    const nothingListed = page([], []);
+    expect(parseAalefPage(lunchElsewhere + nothingListed, '2026-12-18').days).toEqual({});
+  });
+
+  it("reports a page without Yolo's section as a source error (final review)", () => {
+    const lunchElsewhere = section(['Ravintola Laseri'], [['Lounas', 'Lihapullat']]);
+    expect(() => parseAalefPage(lunchElsewhere, '2026-12-18')).toThrow(SourceError);
+  });
+
+  it('reads every announced break, so an old heading cannot hide a new one (final review)', () => {
+    const headings = ['Olemme kesätauolla: 12.6-9.8.2026', 'Suljettu: 18.12.2026-10.1.2027'];
+    expect(parseAalefPage(page(headings, []), '2026-12-22').closures).toEqual([
+      { from: '2026-06-12', through: '2026-08-09' },
+      YEAR_END,
+    ]);
   });
 
   it('still reads the menu under a bad closure heading (review focus)', () => {
@@ -202,7 +253,7 @@ describe('closures on the page', () => {
       page(['Suljettu: 30.2-31.2.2026'], [['Keitto', 'Lohikeitto']]),
       '2026-12-18',
     );
-    expect(r.closure).toBeUndefined();
+    expect(r.closures).toEqual([]);
     expect(r.days['2026-12-18']).toHaveLength(1);
   });
 });

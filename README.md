@@ -243,8 +243,8 @@ server.
 - Yolo is scraped from its web page; a redesign breaks it until the parser is updated.
 - Yolo publishes about four serving days ahead and no per-course prices.
 - Yolo announces closures in hand-written text. A notice in a dish's place marks that day as closed;
-  the dates of a longer break come only from the page's heading, so without one (or with a typo in
-  it) the later days read as "not published yet". The other two restaurants just list no menu.
+  the dates of a longer break come only from the page's heading. Without one, or when its wording is
+  unclear or limits the closure ("closed on Saturdays"), the later days read as "not published yet". The other two restaurants just list no menu.
 - "Vegetarian" is inferred from course names (no source has a vegetarian label).
 - Lunch hours in `list_restaurants` are the usual hours and can change; check the menu link.
 - The remote server runs on Cloudflare's free plan, whose CPU budget is 10 ms per request. Most

@@ -19,11 +19,14 @@ const LIGHT_SOUP = /inc\. light soup/i;
 // Closures are announced by hand in two places (0.3.3 spec): a heading with the dates of a break,
 // and a notice in a day's dish slot. Dates in the notices have been wrong, so only the heading's count.
 const CLOSURE_NOTICE = /^(suljettu|closed)\b/i;
-const CLOSURE_WORD = /suljettu|closed|tauko|tauolla/i;
-// "lauantaisin": only some weekdays are closed, which the day list shows by itself.
-const SOME_WEEKDAYS = new RegExp(WEEKDAY, 'i');
-const DATE_RANGE =
-  /(\d{1,2})\.(\d{1,2})\.?\s*(\d{4})?\s*[-–—]\s*(\d{1,2})\.(\d{1,2})\.?\s*(\d{4})?/;
+// "18.12.2026-10.1.2027", "18.12-10.1", "24.-26.12." with whatever is written around it.
+const CLOSURE_HEADING =
+  /^(\D*)(\d{1,2})\.(?:(\d{1,2})\.?)?\s*(\d{4})?\s*[-–—]\s*(\d{1,2})\.(\d{1,2})\.?\s*(\d{4})?(.*)$/s;
+// Only these words may stand around the dates. Anything else ("lauantaisin", "salaattibuffet") can
+// limit the closure, and calling an open restaurant closed is worse than announcing nothing.
+const CLOSURE_WORD = /^(suljettu|closed|\p{L}*tauko|\p{L}*tauolla)$/iu;
+const SUBJECT_WORD = /^(olemme|on|ravintola|yolo)$/i;
+const ENDING_WORD = /^(hyvää|avaamme)$/i;
 // The longest break seen is 59 days; anything much longer is a typo in the year.
 const MAX_BREAK_DAYS = 100;
 
@@ -44,19 +47,28 @@ export function inferYear(day: number, month: number, today: string): string {
  * none or its dates make no sense. Years are often left out: the break nearest to today is meant.
  */
 export function parseClosureHeading(text: string, today: string): DateRange | null {
-  const match = DATE_RANGE.exec(text);
-  if (!match || !CLOSURE_WORD.test(text) || SOME_WEEKDAYS.test(text)) return null;
+  const match = CLOSURE_HEADING.exec(text);
+  if (!match) return null;
+  const [, before, fromDay, fromMonth, fromYear, throughDay, throughMonth, throughYear, after] =
+    match;
+  const words = (part: string) => part.split(/\P{L}+/u).filter(Boolean);
+  const intro = words(before!);
+  const ending = words(after!)[0];
+  if (!intro.some((word) => CLOSURE_WORD.test(word))) return null;
+  if (!intro.every((word) => CLOSURE_WORD.test(word) || SUBJECT_WORD.test(word))) return null;
+  if (ending && !ENDING_WORD.test(ending)) return null;
+
   const iso = (year: string | number, month: string, day: string) =>
     `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-  const [, fromDay, fromMonth, fromYear, throughDay, throughMonth, throughYear] = match;
+  const startMonth = fromMonth ?? throughMonth!; // "24.-26.12."
   const thisYear = Number(today.slice(0, 4));
 
   const breaks = (throughYear ? [Number(throughYear)] : [thisYear - 1, thisYear, thisYear + 1])
     .map((year) => {
       const through = iso(year, throughMonth!, throughDay!);
-      const sameYear = iso(fromYear ?? year, fromMonth!, fromDay!);
+      const sameYear = iso(fromYear ?? year, startMonth, fromDay!);
       const crossesNewYear = !fromYear && sameYear > through;
-      return { from: crossesNewYear ? iso(year - 1, fromMonth!, fromDay!) : sameYear, through };
+      return { from: crossesNewYear ? iso(year - 1, startMonth, fromDay!) : sameYear, through };
     })
     .filter(
       ({ from, through }) =>
@@ -106,21 +118,18 @@ export function parseAalefPage(html: string, today: string): SourceResult {
   const days: Record<string, Course[]> = {};
   const closedDays: string[] = [];
 
-  // The page has a menu section per Aalef restaurant; only Yolo's own headings are about Yolo.
-  const closure = $('.pricing__section--type-menu')
+  // The page has a menu section per Aalef restaurant, and any of them can list days or closures.
+  const section = $('.pricing__section--type-menu').filter((_, el) =>
+    /yolo/i.test($(el).find('.pricing__header h2').text()),
+  );
+  if (section.length === 0) throw new SourceError("Aalef: Yolo's menu section not found", false);
+  const closures = section
+    .find('.pricing__header h2')
     .toArray()
-    .map((section) =>
-      $(section)
-        .find('.pricing__header h2')
-        .toArray()
-        .map((h) => $(h).text()),
-    )
-    .filter((headings) => headings.some((text) => /yolo/i.test(text)))
-    .flat()
-    .map((text) => parseClosureHeading(text, today))
-    .find((found) => found !== null);
+    .map((heading) => parseClosureHeading($(heading).text(), today))
+    .filter((found) => found !== null);
 
-  $('h3').each((_, heading) => {
+  section.find('h3').each((_, heading) => {
     const match = DAY_HEADING.exec($(heading).text().trim());
     const headingRow = $(heading).closest('.pricing__row');
     if (!match || headingRow.length === 0) return;
@@ -164,17 +173,17 @@ export function parseAalefPage(html: string, today: string): SourceResult {
   const dates = Object.keys(days).sort();
   if (dates.length === 0) {
     // During a break the page can list no days at all (summer 2024): nothing published.
-    // The page always has a permanent menu section, so a section alone proves nothing: if day
-    // headings are there but unreadable, or the sections are gone, the page itself has changed.
-    const menuSection = $('.pricing__section--type-menu').length > 0;
-    const dayHeadings = $('h3')
+    // Yolo's section is always there, so it alone proves nothing: if day headings are there but
+    // unreadable, the page itself has changed.
+    const dayHeadings = section
+      .find('h3')
       .toArray()
       .some((h) => WEEKDAY_HEADING.test($(h).text().trim()));
-    if (menuSection && !dayHeadings) return { days: {}, coverage: null, closure };
+    if (!dayHeadings) return { days: {}, coverage: null, closures };
     throw new SourceError('Aalef: no menu days found', false);
   }
   const coverage = { from: dates[0]!, through: dates[dates.length - 1]! };
-  return { days, coverage, closure, closedDays };
+  return { days, coverage, closures, closedDays };
 }
 
 export function createAalefSource(http: HttpClient): MenuSource {

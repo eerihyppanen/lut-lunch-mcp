@@ -14,8 +14,8 @@ export interface DateRange {
 export interface SourceResult {
   days: Record<string, Course[]>;
   coverage: DateRange | null;
-  /** A break the restaurant announced with dates. */
-  closure?: DateRange;
+  /** Breaks the restaurant announced with dates; an old one can still be on the page. */
+  closures?: DateRange[];
   /** Covered dates whose only content is a notice that the restaurant is closed. */
   closedDays?: string[];
 }
@@ -25,7 +25,7 @@ export interface MenuSource {
   restaurantId: RestaurantId;
   /** How long a fetched unit stays fresh in the cache. */
   freshMs: number;
-  /** One unit holds every date, so asking about a far-off date costs nothing extra. */
+  /** One unit holds every date, so a far-off date never needs a fetch of its own. */
   singleUnit?: boolean;
   /** Cache key of the unit that contains `date`. */
   unitKey(date: string): string;

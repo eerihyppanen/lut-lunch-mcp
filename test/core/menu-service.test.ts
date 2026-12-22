@@ -76,7 +76,10 @@ describe('LiveMenuService', () => {
   it('serves dishes listed during an announced break (review focus)', async () => {
     const src = fakeSource('yolo', {
       ...open('2026-10-23'),
-      closure: { from: '2026-10-19', through: '2026-10-30' },
+      closures: [
+        { from: '2026-06-12', through: '2026-08-09' }, // a summer break still on the page
+        { from: '2026-10-19', through: '2026-10-30' },
+      ],
     });
     const days = await service([src]).getDays(['2026-10-22', '2026-10-23'], ['yolo']);
     expect(days.map((d) => d.status)).toEqual([

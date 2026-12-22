@@ -14,6 +14,8 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 - Yolo's closure notices are no longer read as dishes. "Closed; we will reopen on January 11" was
   offered as a vegetarian lunch, and the days counted as open in the history and statistics.
+- Only Yolo's own section of the page is read. Days listed by another restaurant on the same page
+  were taken for Yolo's. If Yolo's section is missing, that is reported as a source error.
 - The recorded history is corrected: Yolo was closed on 2026-10-31 and from 2026-12-18.
 
 ### Changed

@@ -36,14 +36,13 @@ function resolveStatus(result: SourceResult, date: string, today: string): DaySt
 
   // A break with dates explains the day best, holidays and weekends included: it also says when
   // the restaurant is back.
-  const { closure, coverage } = result;
-  if (closure && date >= closure.from && date <= closure.through) {
-    return { kind: 'no_menu', reason: 'none_listed', closed: closure };
-  }
+  const closure = result.closures?.find((c) => date >= c.from && date <= c.through);
+  if (closure) return { kind: 'no_menu', reason: 'none_listed', closed: closure };
 
   // Outside what the source published: past dates are history, later dates aren't out yet.
   // A date between today and the start of coverage (Yolo's page can start after today) is
   // still explained by holiday / weekend / nothing listed below.
+  const { coverage } = result;
   if (!coverage || date > coverage.through) {
     return noMenu(date < today ? 'history_not_available' : 'not_published_yet');
   }
