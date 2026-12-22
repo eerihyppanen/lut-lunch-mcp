@@ -96,7 +96,8 @@ for clients that only show text.
   `nuts`, `soy`, `celery`, `mustard`, `sesame`, `sulphites`, `lupin`).
 
 Each restaurant in a `get_menu` result has a `status` (`open`, `no_menu`, `error`) and, when it isn't
-open, a `reason`: `weekend`, `public_holiday` (with its name), `none_listed`, `not_published_yet`,
+open, a `reason`: `weekend`, `public_holiday` (with its name), `closed` (the restaurant says it is
+closed; `closed_from` and `closed_through` give the dates if it announced them), `none_listed`, `not_published_yet`,
 `history_not_available`, `source_unavailable` (temporary outage; try again later), `source_error`
 (the source answered with data the server couldn't read, e.g. after a site redesign) or
 `history_unavailable` (the recorded history needed for a past day could not be loaded).
@@ -143,8 +144,9 @@ when to use which tool and when to try the Finnish word.
 
 **Every empty answer has a reason.** Sources return empty lists for weekends, holidays, unpublished
 weeks and outages alike. The server works out which one it is (checked in order: dishes → error →
-not covered by the source → Finnish public holiday → weekend → nothing listed) so the model can say
-"closed for All Saints' Day" instead of guessing.
+announced break → not covered by the source → Finnish public holiday → weekend → single closed day →
+nothing listed) so the model can say "closed for All Saints' Day" or "closed until 10 January"
+instead of guessing.
 
 **The server resolves dates.** Models often don't know today's date. Tools accept `today` and
 `tomorrow`, resolve them in Europe/Helsinki time, and always echo the resolved date and weekday.
@@ -240,6 +242,9 @@ server.
   separately (searching a word like "lohi" still finds all of them).
 - Yolo is scraped from its web page; a redesign breaks it until the parser is updated.
 - Yolo publishes about four serving days ahead and no per-course prices.
+- Yolo announces closures in hand-written text. A notice in a dish's place marks that day as closed;
+  the dates of a longer break come only from the page's heading, so without one (or with a typo in
+  it) the later days read as "not published yet". The other two restaurants just list no menu.
 - "Vegetarian" is inferred from course names (no source has a vegetarian label).
 - Lunch hours in `list_restaurants` are the usual hours and can change; check the menu link.
 - The remote server runs on Cloudflare's free plan, whose CPU budget is 10 ms per request. Most

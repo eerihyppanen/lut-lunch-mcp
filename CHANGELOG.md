@@ -2,6 +2,25 @@
 
 All notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## 0.3.3 (unreleased)
+
+### Added
+
+- Closures: when a restaurant announces that it is closed, `get_menu` and `find_dishes` give the
+  reason `closed`, with `closed_from` and `closed_through` when it announced the dates. Yolo's
+  breaks show on every day they cover, holidays and weekends included, however far ahead.
+
+### Fixed
+
+- Yolo's closure notices are no longer read as dishes. "Closed; we will reopen on January 11" was
+  offered as a vegetarian lunch, and the days counted as open in the history and statistics.
+- The recorded history is corrected: Yolo was closed on 2026-10-31 and from 2026-12-18.
+
+### Changed
+
+- History day files can carry a `closed` field with the dates of a closure. The schema version is
+  unchanged: versions before 0.3.3 ignore the field and show "nothing listed for this day".
+
 ## 0.3.2 (2026-11-14)
 
 ### Fixed
