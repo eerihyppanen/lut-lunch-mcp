@@ -168,6 +168,30 @@ describe('runCollect', () => {
     expect(hist.days.map((d: { date: string }) => d.date)).toEqual(['2026-10-26', '2026-10-27']);
   });
 
+  it('keeps closure dates when history.json is rewritten the next day (review focus)', async () => {
+    const closed = { from: '2026-10-26', through: '2026-11-06' };
+    const onBreak: Make = (restaurantId, date) => ({
+      ...open(restaurantId, date),
+      status: { kind: 'no_menu', reason: 'none_listed', closed },
+    });
+    for (const date of ['2026-10-26', '2026-10-27']) {
+      await runCollect({
+        dataDir,
+        date,
+        failOnError: true,
+        service: svc(open, open, onBreak),
+        now,
+        log,
+      });
+    }
+    const hist = readJson<HistoryDataset>(join(dataDir, 'history.json'));
+    const yolo = hist.days.map((d) => d.restaurants.find((r) => r.id === 'yolo')!.status);
+    expect(yolo).toEqual([
+      { kind: 'no_menu', reason: 'none_listed', closed },
+      { kind: 'no_menu', reason: 'none_listed', closed },
+    ]);
+  });
+
   it('logs one line per restaurant', async () => {
     const lines: string[] = [];
     await runCollect({

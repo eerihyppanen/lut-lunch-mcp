@@ -181,6 +181,7 @@ export function createAalefSource(http: HttpClient): MenuSource {
   return {
     restaurantId: 'yolo',
     freshMs: 30 * 60_000,
+    singleUnit: true,
     unitKey: () => 'aalef:page',
     async fetchUnit(_date, today) {
       return parseAalefPage(await http.getText(PAGE_URL), today);

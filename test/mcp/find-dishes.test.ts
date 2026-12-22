@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { FindDishesOutput } from '../../src/mcp/schemas.js';
 import { call, callText, connectClient } from '../helpers/connect.js';
 import { fakeService } from '../helpers/fakes.js';
-import { fixtureService } from '../helpers/fixture-service.js';
+import { closedYoloService, fixtureService } from '../helpers/fixture-service.js';
 
 let client: Client;
 const find = (args: Record<string, unknown>) => call<FindDishesOutput>(client, 'find_dishes', args);
@@ -52,6 +52,8 @@ describe('find_dishes', () => {
         status: 'no_menu',
         reason: 'weekend',
         holiday_name: null,
+        closed_from: null,
+        closed_through: null,
       },
       {
         date: '2026-10-24',
@@ -59,6 +61,8 @@ describe('find_dishes', () => {
         status: 'no_menu',
         reason: 'weekend',
         holiday_name: null,
+        closed_from: null,
+        closed_through: null,
       },
     ]);
     expect(out.notice).toMatch(/confirm at the restaurant/);
@@ -114,10 +118,38 @@ describe('find_dishes', () => {
         status: 'no_menu',
         reason: 'public_holiday',
         holiday_name: "All Saints' Day",
+        closed_from: null,
+        closed_through: null,
       },
     ]);
     expect(await callText(holiday, 'find_dishes', args)).toContain(
       "LUT Buffet on 2026-10-31: public holiday (All Saints' Day)",
+    );
+  });
+
+  it("never offers Yolo's closure notice as a dish", async () => {
+    const closed = await connectClient(closedYoloService('2026-12-22T09:00:00Z'));
+    const args = {
+      diet: ['vegetarian'],
+      from: '2026-12-18',
+      to: '2026-12-18',
+      restaurants: ['yolo'],
+    };
+    const out = await call<FindDishesOutput>(closed, 'find_dishes', args);
+    expect(out.matches).toEqual([]);
+    expect(out.days_without_data).toEqual([
+      {
+        date: '2026-12-18',
+        restaurant_id: 'yolo',
+        status: 'no_menu',
+        reason: 'closed',
+        holiday_name: null,
+        closed_from: '2026-12-18',
+        closed_through: '2027-01-10',
+      },
+    ]);
+    expect(await callText(closed, 'find_dishes', args)).toContain(
+      'Yolo on 2026-12-18: closed 18 Dec 2026 – 10 Jan 2027',
     );
   });
 

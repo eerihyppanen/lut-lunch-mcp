@@ -9,6 +9,7 @@ import {
   parseAalefPage,
   parseClosureHeading,
 } from '../../../src/core/sources/aalef.js';
+import { closedYoloService } from '../../helpers/fixture-service.js';
 import { fixtureText } from '../../helpers/fixtures.js';
 
 const html = fixtureText('aalef/2026-10-23.html');
@@ -228,6 +229,28 @@ describe('a closed Yolo (review focus)', () => {
       kind: 'no_menu',
       reason: 'none_listed',
     });
+  });
+
+  it('is closed on every day of the break, and not after it', async () => {
+    const service = closedYoloService('2026-12-22T09:00:00Z');
+    const during = [
+      '2026-12-18', // the day whose dish slot holds the notice
+      '2026-12-22', // today
+      '2026-12-25', // a public holiday
+      '2026-12-27', // a Sunday
+      '2027-01-08', // more than 14 days ahead
+      '2027-01-10', // the last day
+    ];
+    const rows = await service.getDays([...during, '2027-01-11'], ['yolo']);
+    expect(rows.map((r) => [r.date, r.status])).toEqual([
+      ...during.map((date) => [date, { kind: 'no_menu', reason: 'none_listed', closed: YEAR_END }]),
+      ['2027-01-11', { kind: 'no_menu', reason: 'not_published_yet' }],
+    ]);
+  });
+
+  it('is still closed after New Year, with the same dates (review focus)', async () => {
+    const rows = await closedYoloService('2027-01-05T09:00:00Z').getDays(['2027-01-05'], ['yolo']);
+    expect(rows[0]!.status).toEqual({ kind: 'no_menu', reason: 'none_listed', closed: YEAR_END });
   });
 });
 

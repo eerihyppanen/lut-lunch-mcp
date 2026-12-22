@@ -26,11 +26,17 @@ export function presentDish(dish: Dish, lang: Language): DishOut {
   };
 }
 
-/** Why a restaurant has no menu: its no-menu reason, or what kind of source failure it was. */
-export function explainNoMenu(status: Exclude<DayStatus, { kind: 'open' }>): {
+export interface NoMenuExplanation {
   reason: NonNullable<RestaurantDayOut['reason']>;
   holiday_name: string | null;
-} {
+  closed_from: string | null;
+  closed_through: string | null;
+}
+
+const NO_DETAILS = { holiday_name: null, closed_from: null, closed_through: null };
+
+/** Why a restaurant has no menu: its no-menu reason, or what kind of source failure it was. */
+export function explainNoMenu(status: Exclude<DayStatus, { kind: 'open' }>): NoMenuExplanation {
   if (status.kind === 'error') {
     const reason =
       status.origin === 'history'
@@ -38,9 +44,13 @@ export function explainNoMenu(status: Exclude<DayStatus, { kind: 'open' }>): {
         : status.retryable
           ? 'source_unavailable'
           : 'source_error';
-    return { reason, holiday_name: null };
+    return { ...NO_DETAILS, reason };
   }
-  return { reason: status.reason, holiday_name: status.holidayName ?? null };
+  if (status.closed) {
+    const { from, through } = status.closed;
+    return { ...NO_DETAILS, reason: 'closed', closed_from: from, closed_through: through };
+  }
+  return { ...NO_DETAILS, reason: status.reason, holiday_name: status.holidayName ?? null };
 }
 
 export function presentRestaurantDay(
@@ -54,7 +64,7 @@ export function presentRestaurantDay(
     name: restaurant.name,
     status: day.status.kind,
     reason: null,
-    holiday_name: null,
+    ...NO_DETAILS,
     stale: day.stale,
     source_url: restaurant.menuUrl,
     courses: [],

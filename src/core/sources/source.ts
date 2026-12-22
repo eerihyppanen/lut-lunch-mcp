@@ -25,6 +25,8 @@ export interface MenuSource {
   restaurantId: RestaurantId;
   /** How long a fetched unit stays fresh in the cache. */
   freshMs: number;
+  /** One unit holds every date, so asking about a far-off date costs nothing extra. */
+  singleUnit?: boolean;
   /** Cache key of the unit that contains `date`. */
   unitKey(date: string): string;
   /** Fetches and parses the unit that contains `date`. */

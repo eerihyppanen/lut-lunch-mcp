@@ -24,8 +24,8 @@ const DESCRIPTION =
   'look for a particular dish, ingredient, diet or allergen across days and restaurants, use ' +
   'find_dishes; for "how often" and "when last", use menu_stats. Pass "today" or "tomorrow" ' +
   'rather than computing dates yourself; dates are in Finland time. Restaurants without a menu ' +
-  'are still listed with a reason (weekend, public holiday, not published yet, no history for ' +
-  'that day, source unavailable).';
+  'are still listed with a reason (weekend, public holiday, announced break with its dates, not ' +
+  'published yet, no history for that day, source unavailable).';
 
 export const GetMenuInputSchema = z.object({
   date: DateInput.default('today'),

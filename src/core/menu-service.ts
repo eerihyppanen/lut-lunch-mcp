@@ -18,7 +18,10 @@ import {
   type RestaurantId,
 } from './types.js';
 
-/** Dates further than this from today are answered without asking any source (spec §7.1). */
+/**
+ * Dates further than this from today are answered without asking any source (spec §7.1). A source
+ * with a single unit is asked about any later date: it may have announced a closure.
+ */
 export const WINDOW_PAST_DAYS = 7;
 export const WINDOW_FUTURE_DAYS = 14;
 
@@ -26,15 +29,21 @@ function noMenu(reason: NoMenuReason, holidayName?: string): DayStatus {
   return holidayName ? { kind: 'no_menu', reason, holidayName } : { kind: 'no_menu', reason };
 }
 
-/** Status of one date in a successfully loaded source unit (spec §7.2, steps 1 and 3–6). */
+/** Status of one date in a successfully loaded source unit (spec §7.2, closures: 0.3.3 spec). */
 function resolveStatus(result: SourceResult, date: string, today: string): DayStatus {
   const courses = result.days[date] ?? [];
   if (courses.some((c) => c.dishes.length > 0)) return { kind: 'open', courses };
 
+  // A break with dates explains the day best, holidays and weekends included: it also says when
+  // the restaurant is back.
+  const { closure, coverage } = result;
+  if (closure && date >= closure.from && date <= closure.through) {
+    return { kind: 'no_menu', reason: 'none_listed', closed: closure };
+  }
+
   // Outside what the source published: past dates are history, later dates aren't out yet.
   // A date between today and the start of coverage (Yolo's page can start after today) is
   // still explained by holiday / weekend / nothing listed below.
-  const { coverage } = result;
   if (!coverage || date > coverage.through) {
     return noMenu(date < today ? 'history_not_available' : 'not_published_yet');
   }
@@ -43,6 +52,9 @@ function resolveStatus(result: SourceResult, date: string, today: string): DaySt
   const holiday = finnishHoliday(date);
   if (holiday) return noMenu('public_holiday', holiday);
   if (isWeekend(date)) return noMenu('weekend');
+  if (result.closedDays?.includes(date)) {
+    return { kind: 'no_menu', reason: 'none_listed', closed: { from: null, through: null } };
+  }
   return noMenu('none_listed');
 }
 
@@ -141,7 +153,7 @@ export class LiveMenuService implements MenuService {
     const nowIso = this.now().toISOString();
     const inWindow = (date: string) => {
       const offset = daysBetween(today, date);
-      return offset >= -WINDOW_PAST_DAYS && offset <= WINDOW_FUTURE_DAYS;
+      return offset >= -WINDOW_PAST_DAYS && (offset <= WINDOW_FUTURE_DAYS || !!source.singleUnit);
     };
 
     const units = new Map<string, Promise<Loaded<SourceResult> | SourceError>>();

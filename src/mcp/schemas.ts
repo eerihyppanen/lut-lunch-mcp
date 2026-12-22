@@ -56,6 +56,7 @@ export type DishOut = z.infer<typeof DishOutSchema>;
 const NoMenuReasonOut = z.enum([
   'weekend',
   'public_holiday',
+  'closed', // the restaurant says so; closed_from and closed_through give the dates, if announced
   'none_listed',
   'not_published_yet',
   'history_not_available',
@@ -70,6 +71,8 @@ export const RestaurantDayOutSchema = z.object({
   status: z.enum(['open', 'no_menu', 'error']),
   reason: NoMenuReasonOut.nullable(),
   holiday_name: z.string().nullable(),
+  closed_from: z.string().nullable(),
+  closed_through: z.string().nullable(),
   stale: z.boolean(),
   source_url: z.string(),
   courses: z.array(
@@ -121,6 +124,8 @@ export const FindDishesOutputSchema = z.object({
       status: z.enum(['no_menu', 'error']),
       reason: NoMenuReasonOut,
       holiday_name: z.string().nullable(),
+      closed_from: z.string().nullable(),
+      closed_through: z.string().nullable(),
     }),
   ),
   unverifiable: z.number().int(),

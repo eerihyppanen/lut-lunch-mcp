@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HistoryDatasetSchema } from '../../../src/core/history/schema.js';
+import { HistoryDatasetSchema, HistoryDaySchema } from '../../../src/core/history/schema.js';
 import {
   buildHistoryDataset,
   mergeHistoryDay,
@@ -74,6 +74,32 @@ describe('history snapshots', () => {
       { kind: 'no_menu', reason: 'none_listed' }, // nothing published for a day being recorded
       { kind: 'open', courses: [course] },
       { kind: 'error', retryable: true }, // a date the source no longer covers: not collected
+    ]);
+  });
+
+  it('keeps closure dates, and still reads days recorded without them', () => {
+    const onBreak = (id: RestaurantId): RestaurantDay => ({
+      ...open(id),
+      status: {
+        kind: 'no_menu',
+        reason: 'none_listed',
+        closed: { from: '2026-10-19', through: '2026-10-30' },
+      },
+    });
+    const nothingListed = (id: RestaurantId): RestaurantDay => ({
+      ...open(id),
+      status: { kind: 'no_menu', reason: 'none_listed' }, // as 0.3.2 records it
+    });
+    const day = toHistoryDay(
+      '2026-10-26',
+      [nothingListed('bistro-skinnarila'), onBreak('yolo')],
+      'T',
+      '0.3.3',
+    );
+    expect(HistoryDaySchema.parse(day)).toEqual(day);
+    expect(day.restaurants.map((r) => r.status)).toEqual([
+      { kind: 'no_menu', reason: 'none_listed' },
+      onBreak('yolo').status,
     ]);
   });
 

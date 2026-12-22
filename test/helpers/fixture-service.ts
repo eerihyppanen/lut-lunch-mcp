@@ -1,7 +1,7 @@
 import { CachedLoader, MemoryCacheStore } from '../../src/core/cache.js';
 import { isoWeekMonday } from '../../src/core/calendar/dates.js';
 import { LiveMenuService } from '../../src/core/menu-service.js';
-import { parseAalefPage } from '../../src/core/sources/aalef.js';
+import { createAalefSource, parseAalefPage } from '../../src/core/sources/aalef.js';
 import { parseCompassWeek } from '../../src/core/sources/compass.js';
 import { parsePowerestaDates } from '../../src/core/sources/poweresta.js';
 import type { MenuSource, SourceResult } from '../../src/core/sources/source.js';
@@ -20,6 +20,22 @@ export function fixtureService(): LiveMenuService {
     sources: fixtureSources(),
     loader: new CachedLoader(new MemoryCacheStore(), () => FIXTURE_NOW.getTime()),
     now: () => FIXTURE_NOW,
+  });
+}
+
+/** Yolo alone, serving the page captured on 2026-12-22 while it was closed for Christmas. */
+export function closedYoloService(now: string): LiveMenuService {
+  const at = new Date(now);
+  const html = fixtureText('aalef/2026-12-22-closed.html');
+  return new LiveMenuService({
+    sources: [
+      createAalefSource({
+        getText: () => Promise.resolve(html),
+        getJson: () => Promise.reject(new Error('Yolo has no JSON source')),
+      }),
+    ],
+    loader: new CachedLoader(new MemoryCacheStore(), () => at.getTime()),
+    now: () => at,
   });
 }
 

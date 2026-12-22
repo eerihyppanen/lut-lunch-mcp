@@ -73,6 +73,35 @@ describe('LiveMenuService', () => {
     });
   });
 
+  it('serves dishes listed during an announced break (review focus)', async () => {
+    const src = fakeSource('yolo', {
+      ...open('2026-10-23'),
+      closure: { from: '2026-10-19', through: '2026-10-30' },
+    });
+    const days = await service([src]).getDays(['2026-10-22', '2026-10-23'], ['yolo']);
+    expect(days.map((d) => d.status)).toEqual([
+      {
+        kind: 'no_menu',
+        reason: 'none_listed',
+        closed: { from: '2026-10-19', through: '2026-10-30' },
+      },
+      { kind: 'open', courses: [course] },
+    ]);
+  });
+
+  it('explains a single closed day by the holiday first', async () => {
+    const src = fakeSource('yolo', {
+      days: { '2026-10-31': [], '2026-11-03': [] },
+      coverage: { from: '2026-10-23', through: '2026-11-03' },
+      closedDays: ['2026-10-31', '2026-11-03'],
+    });
+    const days = await service([src]).getDays(['2026-10-31', '2026-11-03'], ['yolo']);
+    expect(days.map((d) => d.status)).toEqual([
+      { kind: 'no_menu', reason: 'public_holiday', holidayName: "All Saints' Day" },
+      { kind: 'no_menu', reason: 'none_listed', closed: { from: null, through: null } },
+    ]);
+  });
+
   it('isolates a failing source (review focus 4)', async () => {
     const svc = service([
       fakeSource('yolo', new SourceError('down', true)),

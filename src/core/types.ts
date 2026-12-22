@@ -67,9 +67,19 @@ export interface Course {
 export type NoMenuReason =
   'weekend' | 'public_holiday' | 'none_listed' | 'not_published_yet' | 'history_not_available';
 
+/** A closure the restaurant announced; both dates included, null when it gave none. */
+export interface Closure {
+  from: string | null;
+  through: string | null;
+}
+
 export type DayStatus =
   | { kind: 'open'; courses: Course[] }
-  | { kind: 'no_menu'; reason: NoMenuReason; holidayName?: string }
+  /**
+   * `closed` goes with `none_listed` rather than being a reason of its own: this is also the
+   * stored form, and versions before 0.3.3 reject a day with a reason they don't know.
+   */
+  | { kind: 'no_menu'; reason: NoMenuReason; holidayName?: string; closed?: Closure }
   /** `origin: 'history'`: the recorded history could not be loaded, not the restaurant's source. */
   | { kind: 'error'; retryable: boolean; origin?: 'history' };
 

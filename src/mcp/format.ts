@@ -1,6 +1,7 @@
 import { addDays } from '../core/calendar/dates.js';
 import { getRestaurant } from '../core/restaurants.js';
 import { RESTAURANT_IDS, type DietTag, type RestaurantId } from '../core/types.js';
+import type { NoMenuExplanation } from './present.js';
 import type {
   DishOut,
   FindDishesOutput,
@@ -28,11 +29,10 @@ const IMPLIED_BY: Partial<Record<DietTag, DietTag[]>> = {
   low_lactose: ['vegan', 'milk_free', 'lactose_free'],
 };
 
-type Reason = NonNullable<RestaurantDayOut['reason']>;
-
-const REASON_TEXT: Record<Reason, string> = {
+const REASON_TEXT: Record<NoMenuExplanation['reason'], string> = {
   weekend: 'weekend',
   public_holiday: 'public holiday',
+  closed: 'closed',
   none_listed: 'nothing listed for this day',
   not_published_yet: 'not published yet',
   history_not_available: 'past menus are not available',
@@ -55,10 +55,23 @@ function dishText(dish: DishOut): string {
   return parts.join('; ');
 }
 
-function reasonText(reason: Reason, holidayName: string | null): string {
-  return reason === 'public_holiday' && holidayName
-    ? `public holiday (${holidayName})`
-    : REASON_TEXT[reason];
+// Written out rather than left to Intl, whose abbreviations differ between runtimes.
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+
+/** "2027-01-10" → "10 Jan 2027". */
+function shortDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return `${day} ${MONTHS[month! - 1]} ${year}`;
+}
+
+function reasonText(day: NoMenuExplanation): string {
+  if (day.reason === 'public_holiday' && day.holiday_name) {
+    return `public holiday (${day.holiday_name})`;
+  }
+  if (day.reason === 'closed' && day.closed_from && day.closed_through) {
+    return `closed ${shortDate(day.closed_from)} – ${shortDate(day.closed_through)}`;
+  }
+  return REASON_TEXT[day.reason];
 }
 
 function dayLabel(date: string, today: string): string {
@@ -70,7 +83,7 @@ function dayLabel(date: string, today: string): string {
 function restaurantText(r: RestaurantDayOut): string[] {
   if (r.status !== 'open') {
     const label = r.status === 'error' ? 'unavailable' : 'no menu';
-    return [`${r.name} — ${label}: ${reasonText(r.reason!, r.holiday_name)}`];
+    return [`${r.name} — ${label}: ${reasonText({ ...r, reason: r.reason! })}`];
   }
   const lines = [
     `${r.name} — open${r.stale ? ' (cached copy; source currently unreachable)' : ''}`,
@@ -115,9 +128,7 @@ export function formatMatches(out: FindDishesOutput): string {
   if (out.days_without_data.length) {
     lines.push('No menu data for:');
     for (const d of out.days_without_data) {
-      lines.push(
-        `  ${getRestaurant(d.restaurant_id).name} on ${d.date}: ${reasonText(d.reason, d.holiday_name)}`,
-      );
+      lines.push(`  ${getRestaurant(d.restaurant_id).name} on ${d.date}: ${reasonText(d)}`);
     }
   }
   if (out.notice) lines.push('', out.notice);

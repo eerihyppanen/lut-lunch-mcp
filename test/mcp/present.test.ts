@@ -141,6 +141,41 @@ describe('text formatting', () => {
     expect(text).toMatch(/try again later/i);
   });
 
+  it.each([
+    [
+      'with its dates',
+      { from: '2026-12-18', through: '2027-01-10' },
+      'closed 18 Dec 2026 – 10 Jan 2027',
+    ],
+    ['without dates', { from: null, through: null }, 'closed'],
+  ])('explains a closure %s', (_, closed, expected) => {
+    const yolo = presentRestaurantDay(
+      {
+        ...day,
+        restaurantId: 'yolo',
+        date: '2026-12-22',
+        status: { kind: 'no_menu', reason: 'none_listed', closed },
+      },
+      'en',
+      {},
+    );
+    expect(yolo).toMatchObject({
+      status: 'no_menu',
+      reason: 'closed',
+      holiday_name: null,
+      closed_from: closed.from,
+      closed_through: closed.through,
+      courses: [],
+    });
+    const text = formatDays({
+      timezone: 'Europe/Helsinki',
+      today: '2026-12-22',
+      notice: null,
+      days: [{ date: '2026-12-22', weekday: 'Tuesday', restaurants: [yolo] }],
+    });
+    expect(text.split('\n')).toContain(`Yolo — no menu: ${expected}`);
+  });
+
   it('formats search matches', () => {
     const text = formatMatches({
       timezone: 'Europe/Helsinki',
@@ -165,6 +200,8 @@ describe('text formatting', () => {
           status: 'no_menu',
           reason: 'not_published_yet',
           holiday_name: null,
+          closed_from: null,
+          closed_through: null,
         },
       ],
       unverifiable: 0,

@@ -36,6 +36,8 @@ const DayStatus = z.discriminatedUnion('kind', [
       'history_not_available',
     ]),
     holidayName: z.string().optional(),
+    // Since 0.3.3. A field, not a new reason: older versions ignore it but reject new reasons.
+    closed: z.object({ from: z.string().nullable(), through: z.string().nullable() }).optional(),
   }),
   z.object({ kind: z.literal('error'), retryable: z.boolean() }),
 ]);
