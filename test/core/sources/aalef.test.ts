@@ -3,12 +3,38 @@ import { SourceError, type HttpClient } from '../../../src/core/http.js';
 import { CachedLoader, MemoryCacheStore } from '../../../src/core/cache.js';
 import { toHistoryDay } from '../../../src/core/history/snapshot.js';
 import { LiveMenuService } from '../../../src/core/menu-service.js';
-import { createAalefSource, inferYear, parseAalefPage } from '../../../src/core/sources/aalef.js';
+import {
+  createAalefSource,
+  inferYear,
+  parseAalefPage,
+  parseClosureHeading,
+} from '../../../src/core/sources/aalef.js';
 import { fixtureText } from '../../helpers/fixtures.js';
 
 const html = fixtureText('aalef/2026-10-23.html');
+const closedHtml = fixtureText('aalef/2026-12-22-closed.html');
+const YEAR_END = { from: '2026-12-18', through: '2027-01-10' };
 
-// What a closed Yolo might serve: the menu section is there, but no dated day headings.
+/** A menu section as the page builds it: header headings, then one day with its product rows. */
+function section(headings: string[], rows: [title: string, description: string][]): string {
+  const products = rows.map(
+    ([title, description]) =>
+      '<div class="pricing__row pricing__row--type-product">' +
+      `<span class="pricing__row__title">${title}</span>` +
+      `<div class="pricing__row__description"><p>${description}</p></div></div>`,
+  );
+  const day =
+    '<div class="pricing__row pricing__row--type-subtitle"><h3>Perjantai 18.12</h3></div>';
+  return (
+    '<div class="pricing__section pricing__section--type-menu"><div class="pricing__header">' +
+    `${headings.map((h) => `<h2>${h}</h2>`).join('')}</div>` +
+    `<div class="pricing__rows">${rows.length ? day : ''}${products.join('')}</div></div>`
+  );
+}
+const page = (headings: string[], rows: [title: string, description: string][]) =>
+  section(['Ravintola YOLO', ...headings], rows);
+
+// A page that lists no days and gives no dates for a closure: nothing is known, nothing is claimed.
 const CLOSED =
   '<html><body><div class="pricing__section pricing__section--type-menu"><div class="pricing__rows">' +
   '<div class="pricing__row pricing__row--type-subtitle"><h3>Suljettu joulun ajan</h3></div>' +
@@ -75,6 +101,108 @@ describe('parseAalefPage', () => {
     expect(() => parseAalefPage('<html><body><h3>Hello</h3></body></html>', '2026-10-23')).toThrow(
       SourceError,
     );
+  });
+});
+
+describe('parseClosureHeading', () => {
+  // Headings from the live page and archived copies (0.3.3 spec); "Joulutauko" is from its news.
+  it.each([
+    ['Suljettu: 18.12.2026-10.1.2027', '2026-12-22', YEAR_END],
+    ['Suljettu 20.12-6.1.2025', '2024-12-23', { from: '2024-12-20', through: '2025-01-06' }],
+    ['SULJETTU: 19.6-11.8.2024', '2024-07-16', { from: '2024-06-19', through: '2024-08-11' }],
+    [
+      'Olemme kesätauolla:  12.6-9.8.2026',
+      '2026-07-19',
+      { from: '2026-06-12', through: '2026-08-09' },
+    ],
+    ['Joulutauko 18.12. – 10.1.', '2026-12-22', YEAR_END],
+    ['Joulutauko 18.12. – 10.1.', '2027-01-05', YEAR_END],
+  ])('reads "%s" on %s', (text, today, expected) => {
+    expect(parseClosureHeading(text, today)).toEqual(expected);
+  });
+
+  it.each([
+    ['no closure word', 'Ravintola YOLO'],
+    ['no dates', 'Suljettu'],
+    ['opening hours', 'Lounas 10.30-16.00'],
+    ['one weekday only', 'Suljettu lauantaisin 1.9-30.11.2026'],
+    ['dates that do not exist', 'Suljettu: 30.2-31.2.2026'],
+    ['an end before its start', 'Suljettu: 10.1.2027-18.12.2026'],
+    ['a year too long', 'Suljettu: 18.12.2026-10.1.2028'],
+  ])('ignores a heading with %s', (_, text) => {
+    expect(parseClosureHeading(text, '2026-12-22')).toBeNull();
+  });
+});
+
+describe('closures on the page', () => {
+  it('reads the real closed page', () => {
+    expect(parseAalefPage(closedHtml, '2026-12-22')).toEqual({
+      days: { '2026-12-18': [] },
+      coverage: { from: '2026-12-18', through: '2026-12-18' },
+      closure: YEAR_END,
+      closedDays: ['2026-12-18'],
+    });
+  });
+
+  it('has no personal data in the fixture', () => {
+    expect(closedHtml).not.toMatch(/@|puh\.|vastaava/i);
+  });
+
+  it('finds no closure while Yolo is open', () => {
+    const r = parseAalefPage(html, '2026-10-23');
+    expect(r.closure).toBeUndefined();
+    expect(r.closedDays).toEqual([]);
+  });
+
+  it.each([
+    ['.', 'Suljettu,Closed'],
+    ['Kasvisruoka/Vegetarian', 'Suljettu Hyvää vappua!'],
+    ['Kasvisruoka/Vegetarian', 'Suljettu, hyvää juhannusta!/Closed, happy midsummer!'],
+    [
+      'Kasvisruoka/Vegetarian',
+      'Suljettu/Closed. Avaamme 7.1.2024<br>\nHyvää joulua ja onnellista uuttavuotta.',
+    ],
+    ['Kasvisruoka/Vegetarian', 'Suljettu, avaamme taas 10.8<br>\nClosed, We will reopen on 10.8.'],
+  ])('reads a notice under "%s" as a closed day, not a dish: %s', (title, notice) => {
+    const r = parseAalefPage(page([], [[title, notice]]), '2026-12-18');
+    expect(r.days).toEqual({ '2026-12-18': [] });
+    expect(r.closedDays).toEqual(['2026-12-18']);
+    expect(r.closure).toBeUndefined(); // dates come only from the heading
+  });
+
+  it('keeps real dishes next to a notice', () => {
+    const rows: [string, string][] = [
+      ['Kasvisruoka', 'Suljettu klo 13'],
+      ['Keitto', 'Lohikeitto'],
+    ];
+    const r = parseAalefPage(page([], rows), '2026-12-18');
+    const dishes = r.days['2026-12-18']!.flatMap((c) => c.dishes.map((d) => d.name.fi));
+    expect(dishes).toEqual(['Lohikeitto']);
+    expect(r.closedDays).toEqual([]);
+  });
+
+  it('reads a break without any day headings', () => {
+    expect(parseAalefPage(page(['SULJETTU: 19.6-11.8.2024'], []), '2024-07-16')).toEqual({
+      days: {},
+      coverage: null,
+      closure: { from: '2024-06-19', through: '2024-08-11' },
+    });
+  });
+
+  it("ignores another restaurant's closure (review focus)", () => {
+    const parempi = section(['Ravintola Parempi', 'Suljettu: 18.12.2026-10.1.2027'], []);
+    const r = parseAalefPage(page([], [['Keitto', 'Lohikeitto']]) + parempi, '2026-12-18');
+    expect(r.closure).toBeUndefined();
+    expect(r.days['2026-12-18']).toHaveLength(1);
+  });
+
+  it('still reads the menu under a bad closure heading (review focus)', () => {
+    const r = parseAalefPage(
+      page(['Suljettu: 30.2-31.2.2026'], [['Keitto', 'Lohikeitto']]),
+      '2026-12-18',
+    );
+    expect(r.closure).toBeUndefined();
+    expect(r.days['2026-12-18']).toHaveLength(1);
   });
 });
 
