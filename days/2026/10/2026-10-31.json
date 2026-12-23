@@ -23,32 +23,9 @@
     {
       "id": "yolo",
       "status": {
-        "kind": "open",
-        "courses": [
-          {
-            "name": {
-              "fi": ".",
-              "en": null
-            },
-            "price": null,
-            "dishes": [
-              {
-                "name": {
-                  "fi": "Suljettu,Closed",
-                  "en": null
-                },
-                "tags": [],
-                "codes": [],
-                "allergens": {
-                  "coverage": "none",
-                  "contains": [],
-                  "mayContain": [],
-                  "assessed": []
-                }
-              }
-            ]
-          }
-        ]
+        "kind": "no_menu",
+        "reason": "public_holiday",
+        "holidayName": "All Saints' Day"
       }
     }
   ]
